@@ -282,7 +282,6 @@ export default function TripPlannerView({
                       if (item.type === 'place') {
                         runningSpotNumber += 1;
                         const spotNum = runningSpotNumber;
-                        const kakaoUrl = `https://map.kakao.com/link/search/${encodeURIComponent(item.placeName)}`;
                         const naverUrl = `https://map.naver.com/v5/search/${encodeURIComponent(item.placeName)}`;
 
                         return (
@@ -300,20 +299,15 @@ export default function TripPlannerView({
                               </div>
                               <div className="planner-place-links">
                                 <a
-                                  href={kakaoUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="apple-map-link-btn"
-                                >
-                                  카카오맵 <ExternalLink size={11} />
-                                </a>
-                                <a
                                   href={naverUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="apple-map-link-btn"
+                                  title="네이버 지도에서 위치 보기"
                                 >
-                                  네이버지도 <ExternalLink size={11} />
+                                  <span className="naver-n-icon-xs">N</span>
+                                  <span>네이버 지도</span>
+                                  <ExternalLink size={11} />
                                 </a>
                               </div>
                             </div>

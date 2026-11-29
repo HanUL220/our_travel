@@ -16,14 +16,14 @@ export const supabase = isSupabaseConfigured
   : null;
 
 /**
- * Compresses an image file in the browser using HTML5 Canvas
+ * Compresses an image file in the browser using HTML5 Canvas (1080px WebP default)
  * @param {File} file 
  * @param {number} maxWidth 
  * @param {number} maxHeight 
  * @param {number} quality (0.0 to 1.0)
  * @returns {Promise<Blob>}
  */
-export async function compressImage(file, maxWidth = 1920, maxHeight = 1920, quality = 0.85) {
+export async function compressImage(file, maxWidth = 1080, maxHeight = 1080, quality = 0.8) {
   return new Promise((resolve, reject) => {
     // If SVG or GIF, don't compress via canvas to preserve vector/animation
     if (file.type === 'image/svg+xml' || file.type === 'image/gif') {
@@ -58,17 +58,20 @@ export async function compressImage(file, maxWidth = 1920, maxHeight = 1920, qua
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Convert to webp or jpeg
-        const outputType = 'image/jpeg';
+        // Prefer WebP for maximum compression with crisp visual quality, fallback to JPEG
         canvas.toBlob(
-          (blob) => {
-            if (blob) {
-              resolve(blob);
+          (webpBlob) => {
+            if (webpBlob && webpBlob.type === 'image/webp') {
+              resolve(webpBlob);
             } else {
-              resolve(file); // fallback to original if blob creation fails
+              canvas.toBlob(
+                (jpegBlob) => resolve(jpegBlob || file),
+                'image/jpeg',
+                quality
+              );
             }
           },
-          outputType,
+          'image/webp',
           quality
         );
       };
@@ -88,21 +91,31 @@ export async function uploadImage(file) {
   if (!file) throw new Error('업로드할 파일이 없습니다.');
 
   try {
-    // 1. Client-side Image compression
+    // 1. Client-side Image compression (1080px WebP)
     const compressedBlob = await compressImage(file);
 
     // 2. If Supabase is configured, upload to Supabase Storage
     if (isSupabaseConfigured && supabase) {
-      const ext = file.name.split('.').pop() || 'jpg';
-      const cleanExt = ext.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      const mimeType = compressedBlob.type || file.type || 'image/webp';
+      let cleanExt = 'webp';
+      if (mimeType === 'image/webp') cleanExt = 'webp';
+      else if (mimeType === 'image/jpeg') cleanExt = 'jpg';
+      else if (mimeType === 'image/png') cleanExt = 'png';
+      else if (mimeType === 'image/gif') cleanExt = 'gif';
+      else if (mimeType === 'image/svg+xml') cleanExt = 'svg';
+      else {
+        const ext = file.name.split('.').pop() || 'webp';
+        cleanExt = ext.toLowerCase().replace(/[^a-z0-9]/g, '') || 'webp';
+      }
+
       const fileName = `post_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${cleanExt}`;
       const filePath = `uploads/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('travel-images')
         .upload(filePath, compressedBlob, {
-          contentType: compressedBlob.type || 'image/jpeg',
-          cacheControl: '3600',
+          contentType: mimeType,
+          cacheControl: '31536000',
           upsert: false
         });
 
@@ -219,12 +232,49 @@ export async function savePostToSupabase(post) {
 }
 
 /**
- * Delete post from Supabase
+ * Extract Supabase Storage ('travel-images') file paths referenced in a post
  */
-export async function deletePostFromSupabase(postId) {
+function extractStoragePathsFromPost(post) {
+  if (!post) return [];
+  const urls = [];
+  if (post.mainImage) urls.push(post.mainImage);
+  if (Array.isArray(post.blocks)) {
+    for (const b of post.blocks) {
+      if (b.type === 'image' && b.url) {
+        urls.push(b.url);
+      }
+    }
+  }
+
+  const marker = '/storage/v1/object/public/travel-images/';
+  const paths = new Set();
+
+  for (const url of urls) {
+    if (typeof url !== 'string') continue;
+    const idx = url.indexOf(marker);
+    if (idx !== -1) {
+      const rawPath = url.slice(idx + marker.length).split('?')[0];
+      if (rawPath) {
+        try {
+          paths.add(decodeURIComponent(rawPath));
+        } catch {
+          paths.add(rawPath);
+        }
+      }
+    }
+  }
+
+  return Array.from(paths);
+}
+
+/**
+ * Delete post from Supabase and clean up any uploaded images in Storage
+ */
+export async function deletePostFromSupabase(postId, postData = null) {
   if (!isSupabaseConfigured || !supabase) return false;
 
   try {
+    // 1. Delete post record from DB
     const { error } = await supabase
       .from('posts')
       .delete()
@@ -234,6 +284,18 @@ export async function deletePostFromSupabase(postId) {
       console.error('Supabase delete post error:', error);
       throw error;
     }
+
+    // 2. Clean up associated images in Supabase Storage (best-effort)
+    const storagePaths = extractStoragePathsFromPost(postData);
+    if (storagePaths.length > 0) {
+      const { error: storageError } = await supabase.storage
+        .from('travel-images')
+        .remove(storagePaths);
+      if (storageError) {
+        console.warn('Supabase storage cleanup warning:', storageError.message);
+      }
+    }
+
     return true;
   } catch (err) {
     console.error('Delete post from Supabase failed:', err);

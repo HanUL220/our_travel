@@ -168,16 +168,18 @@ export default function App() {
   };
 
   const handleDeletePost = async (postId) => {
+    const targetPost = posts.find(p => String(p.id) === String(postId)) || null;
+
     // 1. Local state update
     setPosts(prev => prev.filter(p => String(p.id) !== String(postId)));
     if (selectedPost && String(selectedPost.id) === String(postId)) {
       setSelectedPost(null);
     }
 
-    // 2. Cloud DB sync
+    // 2. Cloud DB sync + Storage image cleanup
     if (isSupabaseConfigured) {
       try {
-        await deletePostFromSupabase(postId);
+        await deletePostFromSupabase(postId, targetPost);
       } catch (err) {
         console.error('Failed to delete post from Supabase:', err);
       }
