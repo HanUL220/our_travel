@@ -141,6 +141,8 @@ export default function App() {
   };
 
   const handleSavePost = async (savedPost) => {
+    const previousPost = posts.find(p => String(p.id) === String(savedPost.id)) || null;
+
     // 1. Optimistic / local state update
     setPosts(prev => {
       const exists = prev.some(p => String(p.id) === String(savedPost.id));
@@ -156,10 +158,10 @@ export default function App() {
       setSelectedPost(savedPost);
     }
 
-    // 2. Cloud DB sync
+    // 2. Cloud DB sync (+ clean up replaced/removed Storage images)
     if (isSupabaseConfigured) {
       try {
-        await savePostToSupabase(savedPost);
+        await savePostToSupabase(savedPost, previousPost);
       } catch (err) {
         console.error('Failed to sync post to Supabase:', err);
         alert('클라우드 저장 중 오류가 발생하여 기기 로컬에 저장되었습니다.');

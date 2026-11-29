@@ -195,9 +195,9 @@ export async function fetchPostsFromSupabase() {
 }
 
 /**
- * Upsert (Create or Update) post in Supabase
+ * Upsert (Create or Update) post in Supabase and clean up removed Storage images on edit
  */
-export async function savePostToSupabase(post) {
+export async function savePostToSupabase(post, previousPost = null) {
   if (!isSupabaseConfigured || !supabase) return false;
 
   try {
@@ -224,6 +224,22 @@ export async function savePostToSupabase(post) {
       console.error('Supabase save post error:', error);
       throw error;
     }
+
+    // Clean up any Storage images that were removed/replaced during editing
+    if (previousPost) {
+      const prevPaths = extractStoragePathsFromPost(previousPost);
+      const nextPaths = new Set(extractStoragePathsFromPost(post));
+      const removedPaths = prevPaths.filter(p => !nextPaths.has(p));
+      if (removedPaths.length > 0) {
+        const { error: storageError } = await supabase.storage
+          .from('travel-images')
+          .remove(removedPaths);
+        if (storageError) {
+          console.warn('Supabase replaced-image cleanup warning:', storageError.message);
+        }
+      }
+    }
+
     return true;
   } catch (err) {
     console.error('Save post to Supabase failed:', err);
