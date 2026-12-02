@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { ArrowLeft, RotateCw, ChevronLeft, ChevronRight, Clock, MapPin, AlertCircle } from 'lucide-react';
+import { ArrowLeft, RotateCw, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -87,7 +87,6 @@ export default function PromiseCalendar({ onResetView }) {
 
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth() + 1);
-  const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [calendarFilter, setCalendarFilter] = useState('all'); // 'all' | 'cal1' | 'cal2'
 
   const [events, setEvents] = useState([]);
@@ -163,12 +162,8 @@ export default function PromiseCalendar({ onResetView }) {
 
   const handleGoToday = () => {
     const t = new Date();
-    const y = t.getFullYear();
-    const m = t.getMonth() + 1;
-    const d = t.getDate();
-    setViewYear(y);
-    setViewMonth(m);
-    setSelectedDateKey(toDateKey(y, m, d));
+    setViewYear(t.getFullYear());
+    setViewMonth(t.getMonth() + 1);
   };
 
   const handleReload = () => {
@@ -201,16 +196,6 @@ export default function PromiseCalendar({ onResetView }) {
 
     return map;
   }, [gridCells, filteredEvents]);
-
-  const selectedDayEvents = eventsByDate[selectedDateKey] || [];
-  const selectedHoliday = holidays[selectedDateKey] || '';
-
-  const selectedDateLabel = useMemo(() => {
-    if (!selectedDateKey) return '';
-    const [y, m, d] = selectedDateKey.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    return `${y}년 ${m}월 ${d}일 (${WEEKDAYS[dt.getDay()]})`;
-  }, [selectedDateKey]);
 
   return (
     <div className="promise-calendar-container animate-fade-in">
@@ -341,7 +326,6 @@ export default function PromiseCalendar({ onResetView }) {
             {gridCells.map((cell, idx) => {
               const weekday = idx % 7;
               const isToday = cell.dateKey === todayKey;
-              const isSelected = cell.dateKey === selectedDateKey;
               const holidayName = holidays[cell.dateKey];
               const dayEvents = eventsByDate[cell.dateKey] || [];
               const maxVisibleDesktop = 4;
@@ -354,19 +338,9 @@ export default function PromiseCalendar({ onResetView }) {
                     'mac-cal-cell',
                     !cell.isCurrentMonth ? 'is-outside' : '',
                     isToday ? 'is-today' : '',
-                    isSelected ? 'is-selected' : '',
                     weekday === 0 || holidayName ? 'is-holiday-day' : '',
                     weekday === 6 ? 'is-sat-day' : ''
                   ].filter(Boolean).join(' ')}
-                  onClick={() => setSelectedDateKey(cell.dateKey)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedDateKey(cell.dateKey);
-                    }
-                  }}
                 >
                   {/* Day Number Row */}
                   <div className="mac-cal-cell-top">
@@ -410,65 +384,6 @@ export default function PromiseCalendar({ onResetView }) {
             })}
           </div>
         </div>
-      </div>
-
-      {/* Selected Day Agenda Panel (Great for both Mobile & Desktop detail view) */}
-      <div className="mac-cal-agenda-card">
-        <div className="mac-cal-agenda-header">
-          <div className="mac-cal-agenda-title-wrap">
-            <h3 className="mac-cal-agenda-date">{selectedDateLabel}</h3>
-            {selectedHoliday && (
-              <span className="mac-cal-agenda-holiday">{selectedHoliday}</span>
-            )}
-          </div>
-          <span className="mac-cal-agenda-count">
-            일정 {selectedDayEvents.length}건
-          </span>
-        </div>
-
-        {selectedDayEvents.length === 0 ? (
-          <div className="mac-cal-agenda-empty">
-            등록된 일정이 없습니다.
-          </div>
-        ) : (
-          <div className="mac-cal-agenda-list">
-            {selectedDayEvents.map((ev) => (
-              <div
-                key={`agenda-${ev.id}`}
-                className={`mac-cal-agenda-item ${ev.calendarKey === 'cal1' ? 'is-cal1' : 'is-cal2'}`}
-              >
-                <div className="mac-cal-agenda-indicator" />
-                <div className="mac-cal-agenda-body">
-                  <div className="mac-cal-agenda-item-top">
-                    <span className={`mac-cal-agenda-tag ${ev.calendarKey === 'cal1' ? 'is-cal1' : 'is-cal2'}`}>
-                      {ev.calendarKey === 'cal1' ? '약속' : '링링'}
-                    </span>
-                    <strong className="mac-cal-agenda-item-title">{ev.title}</strong>
-                  </div>
-                  <div className="mac-cal-agenda-item-meta">
-                    <span className="mac-cal-agenda-meta-chip">
-                      <Clock size={12} />
-                      {ev.isAllDay
-                        ? ev.startDay !== ev.endDay
-                          ? `${ev.startDay.slice(5).replace('-', '.')} ~ ${ev.endDay.slice(5).replace('-', '.')} (종일)`
-                          : '하루 종일'
-                        : `${formatKoreanTime(ev.startTime)}${ev.endTime ? ` ~ ${formatKoreanTime(ev.endTime)}` : ''}`}
-                    </span>
-                    {ev.place && (
-                      <span className="mac-cal-agenda-meta-chip">
-                        <MapPin size={12} />
-                        {ev.place}
-                      </span>
-                    )}
-                  </div>
-                  {ev.memo && (
-                    <p className="mac-cal-agenda-memo">{ev.memo}</p>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
