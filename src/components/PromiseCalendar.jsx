@@ -1,201 +1,24 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { ArrowLeft, RotateCw, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
-
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
-function pad2(n) {
-  return String(n).padStart(2, '0');
-}
-
-function toDateKey(year, month, day) {
-  return `${year}-${pad2(month)}-${pad2(day)}`;
-}
-
-function decodeHtmlEntities(str) {
-  if (!str || typeof str !== 'string') return '';
-  if (!str.includes('&')) return str;
-  const textarea = document.createElement('textarea');
-  textarea.innerHTML = str;
-  return textarea.value;
-}
-
-function formatKoreanTime(hhmm) {
-  if (!hhmm || !hhmm.includes(':')) return '';
-  const [hStr, mStr] = hhmm.split(':');
-  const h = Number(hStr);
-  const m = Number(mStr);
-  const period = h < 12 ? '오전' : '오후';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return m === 0 ? `${period} ${h12}시` : `${period} ${h12}:${pad2(m)}`;
-}
-
-function buildMonthGrid(year, month) {
-  const firstDay = new Date(year, month - 1, 1);
-  const startWeekday = firstDay.getDay(); // 0 = Sun
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const prevMonthDays = new Date(year, month - 1, 0).getDate();
-
-  const cells = [];
-
-  // Leading days from previous month
-  const prevYear = month === 1 ? year - 1 : year;
-  const prevMonth = month === 1 ? 12 : month - 1;
-  for (let i = startWeekday - 1; i >= 0; i--) {
-    const d = prevMonthDays - i;
-    cells.push({
-      dateKey: toDateKey(prevYear, prevMonth, d),
-      year: prevYear,
-      month: prevMonth,
-      day: d,
-      isCurrentMonth: false
-    });
-  }
-
-  // Current month days
-  for (let d = 1; d <= daysInMonth; d++) {
-    cells.push({
-      dateKey: toDateKey(year, month, d),
-      year,
-      month,
-      day: d,
-      isCurrentMonth: true
-    });
-  }
-
-  // Trailing days from next month to fill complete weeks (35 or 42 cells)
-  const nextYear = month === 12 ? year + 1 : year;
-  const nextMonth = month === 12 ? 1 : month + 1;
-  const remainder = cells.length % 7;
-  const trailingCount = remainder === 0 ? 0 : 7 - remainder;
-  for (let d = 1; d <= trailingCount; d++) {
-    cells.push({
-      dateKey: toDateKey(nextYear, nextMonth, d),
-      year: nextYear,
-      month: nextMonth,
-      day: d,
-      isCurrentMonth: false
-    });
-  }
-
-  return cells;
-}
+import React, { useState } from 'react';
+import { ArrowLeft, RotateCw } from 'lucide-react';
 
 export default function PromiseCalendar({ onResetView }) {
-  const now = new Date();
-  const todayKey = toDateKey(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  // Calendar URL from environment variable
+  const calendarUrl = import.meta.env.VITE_NAVER_CALENDAR_URL || '';
 
-  const [viewYear, setViewYear] = useState(now.getFullYear());
-  const [viewMonth, setViewMonth] = useState(now.getMonth() + 1);
-  const [calendarFilter, setCalendarFilter] = useState('all'); // 'all' | 'cal1' | 'cal2'
-
-  const [events, setEvents] = useState([]);
-  const [holidays, setHolidays] = useState({});
+  // State to force-reload iframe
+  const [iframeKey, setIframeKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isRotating, setIsRotating] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
 
-  const fetchCalendarData = useCallback(async (year, month, isManual = false) => {
-    if (isManual) setIsRotating(true);
-    setIsLoading(true);
-    setErrorMsg('');
-
-    try {
-      if (!isSupabaseConfigured || !supabase) {
-        throw new Error('Supabase가 설정되지 않았습니다.');
-      }
-
-      const { data, error } = await supabase.functions.invoke('naver-calendar-sync', {
-        body: { year, month }
-      });
-
-      if (error) {
-        throw new Error(error.message || '캘린더 동기화 함수 호출에 실패했습니다.');
-      }
-
-      if (!data || !data.ok) {
-        throw new Error(data?.error || '네이버 캘린더 일정을 불러오지 못했습니다.');
-      }
-
-      const decodedEvents = Array.isArray(data.events)
-        ? data.events.map(ev => ({
-            ...ev,
-            title: decodeHtmlEntities(ev.title),
-            place: decodeHtmlEntities(ev.place),
-            memo: decodeHtmlEntities(ev.memo)
-          }))
-        : [];
-      setEvents(decodedEvents);
-      setHolidays(data.holidays && typeof data.holidays === 'object' ? data.holidays : {});
-    } catch (err) {
-      console.error('Unified calendar sync error:', err);
-      setErrorMsg(err.message || '일정을 불러오는 중 문제가 발생했습니다.');
-    } finally {
-      setIsLoading(false);
-      if (isManual) {
-        setTimeout(() => setIsRotating(false), 600);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchCalendarData(viewYear, viewMonth, false);
-  }, [viewYear, viewMonth, fetchCalendarData]);
-
-  const handlePrevMonth = () => {
-    if (viewMonth === 1) {
-      setViewYear(y => y - 1);
-      setViewMonth(12);
-    } else {
-      setViewMonth(m => m - 1);
-    }
-  };
-
-  const handleNextMonth = () => {
-    if (viewMonth === 12) {
-      setViewYear(y => y + 1);
-      setViewMonth(1);
-    } else {
-      setViewMonth(m => m + 1);
-    }
-  };
-
-  const handleGoToday = () => {
-    const t = new Date();
-    setViewYear(t.getFullYear());
-    setViewMonth(t.getMonth() + 1);
-  };
-
+  // Handle manual reload
   const handleReload = () => {
-    fetchCalendarData(viewYear, viewMonth, true);
+    setIsRotating(true);
+    setIsLoading(true);
+    setIframeKey(prev => prev + 1);
+    setTimeout(() => {
+      setIsRotating(false);
+    }, 800);
   };
-
-  // Filtered events
-  const filteredEvents = useMemo(() => {
-    if (calendarFilter === 'all') return events;
-    return events.filter(ev => ev.calendarKey === calendarFilter);
-  }, [events, calendarFilter]);
-
-  // Build month grid cells
-  const gridCells = useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
-
-  // Map dateKey -> array of events covering that day
-  const eventsByDate = useMemo(() => {
-    const map = {};
-    for (const cell of gridCells) {
-      map[cell.dateKey] = [];
-    }
-
-    for (const ev of filteredEvents) {
-      for (const cell of gridCells) {
-        if (cell.dateKey >= ev.startDay && cell.dateKey <= ev.endDay) {
-          map[cell.dateKey].push(ev);
-        }
-      }
-    }
-
-    return map;
-  }, [gridCells, filteredEvents]);
 
   return (
     <div className="promise-calendar-container animate-fade-in">
@@ -212,38 +35,13 @@ export default function PromiseCalendar({ onResetView }) {
         </button>
 
         <div className="calendar-header-actions">
-          {/* Calendar Filter Tabs */}
-          <div className="mac-cal-filter-group" role="tablist" aria-label="캘린더 필터">
-            <button
-              type="button"
-              className={`mac-cal-filter-btn ${calendarFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setCalendarFilter('all')}
-            >
-              전체
-            </button>
-            <button
-              type="button"
-              className={`mac-cal-filter-btn ${calendarFilter === 'cal1' ? 'active' : ''}`}
-              onClick={() => setCalendarFilter('cal1')}
-            >
-              <span className="mac-cal-legend-dot is-cal1" />
-              약속
-            </button>
-            <button
-              type="button"
-              className={`mac-cal-filter-btn ${calendarFilter === 'cal2' ? 'active' : ''}`}
-              onClick={() => setCalendarFilter('cal2')}
-            >
-              <span className="mac-cal-legend-dot is-cal2" />
-              링링
-            </button>
-          </div>
-
-          <div className="live-sync-indicator" title="네이버 캘린더 2개와 실시간 연동 중">
+          {/* 실시간 연동 중 뱃지 (새로고침 왼쪽) */}
+          <div className="live-sync-indicator" title="네이버 클라우드와 실시간 동기화 상태입니다">
             <span className="pulse-dot" />
-            <span className="sync-text">실시간 연동</span>
+            <span className="sync-text">실시간 연동 중</span>
           </div>
 
+          {/* 새로고침 버튼 */}
           <button
             type="button"
             className={`calendar-action-btn ${isRotating ? 'rotating' : ''}`}
@@ -256,133 +54,65 @@ export default function PromiseCalendar({ onResetView }) {
         </div>
       </div>
 
-      {/* Main Mac-style Unified Calendar Card */}
-      <div className="mac-calendar-card">
-        {/* Month Toolbar */}
-        <div className="mac-calendar-toolbar">
-          <h2 className="mac-calendar-month-title">
-            {viewYear}년 {viewMonth}월
-          </h2>
-
-          <div className="mac-calendar-nav-group">
-            <button
-              type="button"
-              className="mac-cal-nav-btn"
-              onClick={handlePrevMonth}
-              aria-label="이전 달"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button
-              type="button"
-              className="mac-cal-today-btn"
-              onClick={handleGoToday}
-            >
-              오늘
-            </button>
-            <button
-              type="button"
-              className="mac-cal-nav-btn"
-              onClick={handleNextMonth}
-              aria-label="다음 달"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-
-        {/* Error Banner */}
-        {errorMsg && (
-          <div className="mac-cal-error-banner">
-            <AlertCircle size={16} />
-            <span>{errorMsg}</span>
-            <button type="button" onClick={handleReload} className="mac-cal-retry-btn">
-              다시 시도
-            </button>
-          </div>
-        )}
-
-        {/* Weekday Header Row */}
-        <div className="mac-cal-weekdays">
-          {WEEKDAYS.map((day, idx) => (
-            <div
-              key={day}
-              className={`mac-cal-weekday ${idx === 0 ? 'is-sun' : idx === 6 ? 'is-sat' : ''}`}
-            >
-              {day}
+      {/* Main Calendar Card */}
+      <div className="calendar-card-frame">
+        {/* Iframe Viewport Container */}
+        <div className="calendar-iframe-viewport">
+          {!calendarUrl ? (
+            <div className="calendar-loading-overlay">
+              <p style={{ fontWeight: 600, color: 'var(--apple-foreground)' }}>네이버 캘린더 주소가 설정되지 않았습니다</p>
+              <p style={{ fontSize: '0.84rem', color: 'var(--apple-muted)' }}>
+                .env 파일 또는 GitHub Secrets에 VITE_NAVER_CALENDAR_URL을 등록해 주세요.
+              </p>
             </div>
-          ))}
-        </div>
-
-        {/* Calendar Grid */}
-        <div className={`mac-cal-grid-wrap ${isLoading ? 'is-loading' : ''}`}>
-          {isLoading && (
-            <div className="mac-cal-loading-bar">
-              <div className="apple-spinner" />
-            </div>
-          )}
-
-          <div className="mac-cal-grid">
-            {gridCells.map((cell, idx) => {
-              const weekday = idx % 7;
-              const isToday = cell.dateKey === todayKey;
-              const holidayName = holidays[cell.dateKey];
-              const dayEvents = eventsByDate[cell.dateKey] || [];
-              const maxVisibleDesktop = 4;
-              const overflowCount = Math.max(0, dayEvents.length - maxVisibleDesktop);
-
-              return (
-                <div
-                  key={cell.dateKey}
-                  className={[
-                    'mac-cal-cell',
-                    !cell.isCurrentMonth ? 'is-outside' : '',
-                    isToday ? 'is-today' : '',
-                    weekday === 0 || holidayName ? 'is-holiday-day' : '',
-                    weekday === 6 ? 'is-sat-day' : ''
-                  ].filter(Boolean).join(' ')}
-                >
-                  {/* Day Number Row */}
-                  <div className="mac-cal-cell-top">
-                    <span className={`mac-cal-day-num ${isToday ? 'is-today-circle' : ''}`}>
-                      {cell.day === 1 && !isToday ? `${cell.month}월 1일` : `${cell.day}`}
-                    </span>
-                  </div>
-
-                  {/* Events List inside cell */}
-                  <div className="mac-cal-cell-events">
-                    {holidayName && (
-                      <div className="mac-cal-event-pill is-holiday" title={holidayName}>
-                        <span className="mac-cal-event-title">{holidayName}</span>
-                      </div>
-                    )}
-
-                    {dayEvents.slice(0, maxVisibleDesktop).map((ev) => (
-                      <div
-                        key={`${cell.dateKey}-${ev.id}`}
-                        className={[
-                          'mac-cal-event-pill',
-                          ev.calendarKey === 'cal1' ? 'is-cal1' : 'is-cal2',
-                          ev.isAllDay ? 'is-allday' : 'is-timed'
-                        ].join(' ')}
-                        title={`${ev.title}${ev.startTime ? ` (${formatKoreanTime(ev.startTime)})` : ''}`}
-                      >
-                        {!ev.isAllDay && <span className="mac-cal-event-bar" />}
-                        <span className="mac-cal-event-title">{ev.title}</span>
-                        {!ev.isAllDay && ev.startTime && (
-                          <span className="mac-cal-event-time">{formatKoreanTime(ev.startTime)}</span>
-                        )}
-                      </div>
-                    ))}
-
-                    {overflowCount > 0 && (
-                      <div className="mac-cal-more-count">+{overflowCount}개 더보기</div>
-                    )}
-                  </div>
+          ) : (
+            <>
+              {isLoading && (
+                <div className="calendar-loading-overlay">
+                  <div className="apple-spinner" />
+                  <p>네이버 약속 캘린더 불러오는 중...</p>
                 </div>
-              );
-            })}
-          </div>
+              )}
+
+              <div className="calendar-iframe-scroll-wrapper">
+                <iframe
+                  key={iframeKey}
+                  src={calendarUrl}
+                  title="네이버 약속 캘린더"
+                  className={`calendar-iframe ${isLoading ? 'loading' : 'loaded'}`}
+                  onLoad={() => setIsLoading(false)}
+                  loading="eager"
+                />
+
+                {/* 
+                  1. 데스크톱용 일정 클릭 팝업 차단 오버레이 
+                */}
+                <div
+                  className="calendar-schedule-click-blocker"
+                  title="일정 조회 전용"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                />
+
+                {/* 
+                  2. 모바일 상단 년·월 화살표(▼) 피커 차단 레이어
+                     - 2026. 10. 년/월 텍스트는 선명하게 보임
+                     - 화살표(▼) 피커 열림 기능 차단 유지!
+                     - 우측의 일간/월간 보기 전환 버튼은 비워두어 자유롭게 클릭 활성화!
+                */}
+                <div
+                  className="calendar-mobile-header-blocker"
+                  aria-hidden="true"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
