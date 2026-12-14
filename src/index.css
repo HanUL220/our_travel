@@ -6830,6 +6830,232 @@ textarea:focus {
   }
 }
 
+/* ==========================================================================
+   Trip Planner Day Weather Strip (00:00 ~ 23:00 Apple Weather Style)
+   ========================================================================== */
+.planner-weather-card {
+  background: linear-gradient(135deg, rgba(0, 113, 227, 0.06) 0%, rgba(100, 210, 255, 0.08) 100%);
+  border: 1px solid rgba(0, 113, 227, 0.14);
+  border-radius: 16px;
+  padding: 0.8rem 0.95rem 0.7rem 0.95rem;
+  margin-bottom: 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  box-sizing: border-box;
+}
+
+[data-theme='dark'] .planner-weather-card {
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.11) 0%, rgba(100, 210, 255, 0.06) 100%);
+  border-color: rgba(100, 210, 255, 0.18);
+}
+
+.planner-weather-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.planner-weather-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.planner-weather-main-emoji {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.planner-weather-status {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--apple-foreground);
+}
+
+.planner-weather-minmax {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.planner-weather-minmax .temp-min {
+  color: #0a84ff;
+}
+
+.planner-weather-minmax .temp-sep {
+  color: var(--apple-muted);
+  font-weight: 400;
+}
+
+.planner-weather-minmax .temp-max {
+  color: #ff453a;
+}
+
+.planner-weather-rain-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #0a84ff;
+  background: rgba(10, 132, 255, 0.12);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.planner-weather-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.planner-weather-past-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--apple-muted);
+  background: var(--apple-surface);
+  border: 1px solid var(--apple-border);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.planner-weather-region-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--apple-foreground);
+  background: var(--apple-surface);
+  border: 1px solid var(--apple-border);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+/* 00:00 ~ 23:00 Horizontal Scroll Strip */
+.planner-weather-hours-scroll {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(142, 142, 147, 0.35) transparent;
+}
+
+.planner-weather-hours-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+
+.planner-weather-hours-scroll::-webkit-scrollbar-thumb {
+  background: rgba(142, 142, 147, 0.35);
+  border-radius: 99px;
+}
+
+.planner-weather-hours-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.planner-weather-hour-item {
+  flex: 0 0 50px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 7px 4px 6px 4px;
+  border-radius: 12px;
+  background: var(--apple-surface);
+  border: 1px solid var(--apple-border);
+  box-sizing: border-box;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.planner-weather-hour-item.is-now {
+  background: rgba(0, 113, 227, 0.12);
+  border-color: var(--apple-primary);
+}
+
+.weather-hour-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--apple-muted);
+  white-space: nowrap;
+}
+
+.planner-weather-hour-item.is-now .weather-hour-label {
+  color: var(--apple-primary);
+  font-weight: 700;
+}
+
+.weather-hour-emoji {
+  font-size: 1.08rem;
+  line-height: 1.15;
+}
+
+.weather-hour-temp {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--apple-foreground);
+}
+
+.weather-hour-rain {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #0a84ff;
+  min-height: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.planner-weather-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+  border-radius: 12px;
+  background: var(--apple-canvas);
+  border: 1px solid var(--apple-border);
+  font-size: 0.8rem;
+  color: var(--apple-muted);
+}
+
+.planner-weather-spinner {
+  width: 14px !important;
+  height: 14px !important;
+  border-width: 2px !important;
+}
+
+@media (max-width: 680px) {
+  .planner-weather-card {
+    padding: 0.7rem 0.75rem 0.6rem 0.75rem;
+    border-radius: 14px;
+    gap: 0.55rem;
+  }
+
+  .planner-weather-hour-item {
+    flex: 0 0 46px;
+    padding: 6px 3px 5px 3px;
+    border-radius: 10px;
+  }
+
+  .weather-hour-label {
+    font-size: 10px;
+  }
+
+  .weather-hour-temp {
+    font-size: 0.78rem;
+  }
+}
+
 
 
 

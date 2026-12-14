@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import PlaceRouteTimeline from './PlaceRouteTimeline';
 import TripPlannerEditorModal from './TripPlannerEditorModal';
+import DayWeatherStrip from './DayWeatherStrip';
 
 function getDdayInfo(startDateStr, endDateStr) {
   if (!startDateStr) return null;
@@ -273,6 +274,14 @@ export default function TripPlannerView({
                     <span className="planner-day-date">{formatDateDots(group.dayDate)}</span>
                   )}
                 </div>
+
+                {/* 일차별 00시~23시 자동 지역 날씨 */}
+                <DayWeatherStrip
+                  dayGroup={group}
+                  allDayGroups={dayGroups}
+                  tripLocation={selectedSchedule.location}
+                  fallbackDate={dayGroups.length === 1 ? selectedSchedule.startDate : ''}
+                />
 
                 {group.items.length === 0 ? (
                   <div className="planner-day-empty-note">등록된 장소나 메모가 없어요.</div>
