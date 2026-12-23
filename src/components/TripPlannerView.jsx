@@ -15,15 +15,57 @@ import PlaceRouteTimeline from './PlaceRouteTimeline';
 import TripPlannerEditorModal from './TripPlannerEditorModal';
 import DayWeatherStrip from './DayWeatherStrip';
 
-function getDdayInfo(startDateStr, endDateStr) {
+function formatKoreanDepartureTime(hhmm) {
+  if (!hhmm || !hhmm.includes(':')) return '';
+  const [hStr, mStr] = hhmm.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (isNaN(h) || isNaN(m)) return '';
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function getDdayInfo(startDateStr, endDateStr, startTimeStr = '', nowMs = Date.now()) {
   if (!startDateStr) return null;
-  const now = new Date();
+  const now = new Date(nowMs);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const start = new Date(`${startDateStr}T00:00:00`);
   const end = new Date(`${(endDateStr || startDateStr)}T00:00:00`);
 
   const diffStart = Math.round((start - today) / (1000 * 60 * 60 * 24));
   const diffEnd = Math.round((end - today) / (1000 * 60 * 60 * 24));
+
+  // Already past trip -> always show D+N only (no hours/minutes)
+  if (diffEnd < 0) {
+    return { label: `D+${Math.abs(diffStart)}`, status: 'past' };
+  }
+
+  // When departure time is configured -> show exact countdown (days / hours / minutes)
+  if (startTimeStr && /^\d{2}:\d{2}/.test(startTimeStr)) {
+    const target = new Date(`${startDateStr}T${startTimeStr.slice(0, 5)}:00`);
+    const diffMs = target.getTime() - nowMs;
+
+    if (diffMs > 0) {
+      const totalMinutes = Math.ceil(diffMs / 60000);
+      const days = Math.floor(totalMinutes / (60 * 24));
+      const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+      const minutes = totalMinutes % 60;
+
+      if (days > 0) {
+        if (hours === 0 && minutes === 0) {
+          return { label: `D-${days}`, status: 'upcoming' };
+        }
+        const timePart = hours > 0 ? `${hours}시간 ${minutes}분 남음` : `${minutes}분 남음`;
+        return { label: `D-${days} · ${timePart}`, status: 'upcoming' };
+      }
+
+      if (hours > 0) {
+        return { label: `D-Day · ${hours}시간 ${minutes}분 남음`, status: 'upcoming' };
+      }
+      return { label: `D-Day · ${minutes}분 남음`, status: 'upcoming' };
+    }
+
+    return { label: '여행 중', status: 'ongoing' };
+  }
 
   if (diffStart > 0) {
     return { label: `D-${diffStart}`, status: 'upcoming' };
@@ -79,6 +121,15 @@ export default function TripPlannerView({
   const [selectedDayFilter, setSelectedDayFilter] = useState('all');
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [scheduleToEdit, setScheduleToEdit] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Tick every 30s so departure countdown (hours/minutes) stays live
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const selectedSchedule = useMemo(
     () => schedules.find(s => String(s.id) === String(selectedScheduleId)) || null,
@@ -134,7 +185,12 @@ export default function TripPlannerView({
   // ==================== DETAIL VIEW (Triple-style Day Timeline) ====================
   if (selectedSchedule) {
     const dayGroups = groupBlocksByDay(selectedSchedule.blocks || []);
-    const dday = getDdayInfo(selectedSchedule.startDate, selectedSchedule.endDate);
+    const dday = getDdayInfo(
+      selectedSchedule.startDate,
+      selectedSchedule.endDate,
+      selectedSchedule.startTime,
+      nowMs
+    );
 
     const visibleGroups =
       selectedDayFilter === 'all'
@@ -208,6 +264,7 @@ export default function TripPlannerView({
               {selectedSchedule.tripType === 'multi' && selectedSchedule.endDate && selectedSchedule.endDate !== selectedSchedule.startDate
                 ? `${formatDateDots(selectedSchedule.startDate)} ~ ${formatDateDots(selectedSchedule.endDate)}`
                 : formatDateDots(selectedSchedule.startDate)}
+              {selectedSchedule.startTime && ` · ${formatKoreanDepartureTime(selectedSchedule.startTime)} 출발`}
             </span>
             <span className="planner-meta-chip">
               <MapPin size={14} />
@@ -411,7 +468,12 @@ export default function TripPlannerView({
       ) : (
         <div className="planner-cards-grid">
           {sortedSchedules.map(schedule => {
-            const dday = getDdayInfo(schedule.startDate, schedule.endDate);
+            const dday = getDdayInfo(
+              schedule.startDate,
+              schedule.endDate,
+              schedule.startTime,
+              nowMs
+            );
             const places = (schedule.blocks || []).filter(
               b => b.type === 'place' && (b.placeName || '').trim()
             );
@@ -459,6 +521,7 @@ export default function TripPlannerView({
                     {schedule.tripType === 'multi' && schedule.endDate && schedule.endDate !== schedule.startDate
                       ? `${formatDateDots(schedule.startDate)} ~ ${formatDateDots(schedule.endDate)}`
                       : formatDateDots(schedule.startDate)}
+                    {schedule.startTime && ` · ${formatKoreanDepartureTime(schedule.startTime)} 출발`}
                   </span>
                 </div>
 

@@ -1173,6 +1173,7 @@ input.apple-search-input {
 .apple-input,
 .input-field,
 input[type="date"],
+input[type="time"],
 input[type="text"],
 input[type="search"],
 input[type="url"],
@@ -1196,8 +1197,49 @@ select {
   appearance: none;
 }
 
-input[type="date"]::-webkit-date-and-time-value {
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
   text-align: left;
+}
+
+.planner-time-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.planner-time-clear-btn {
+  border: none;
+  background: transparent;
+  color: var(--apple-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-compact);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.planner-time-clear-btn:hover {
+  color: var(--apple-destructive);
+  background: rgba(255, 59, 48, 0.08);
+}
+
+.planner-time-24h-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.planner-time-select {
+  cursor: pointer;
+}
+
+.planner-time-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .apple-input:focus,

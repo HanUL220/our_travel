@@ -14,6 +14,7 @@ export default function TripPlannerEditorModal({ onClose, onSaveSchedule, schedu
 
   const [tripType, setTripType] = useState(initialTripType);
   const [startDate, setStartDate] = useState(scheduleToEdit?.startDate || todayStr);
+  const [startTime, setStartTime] = useState(scheduleToEdit?.startTime || '');
   const [endDate, setEndDate] = useState(scheduleToEdit?.endDate || todayStr);
   const [location, setLocation] = useState(scheduleToEdit?.location || '');
 
@@ -206,6 +207,7 @@ export default function TripPlannerEditorModal({ onClose, onSaveSchedule, schedu
       location: location.trim(),
       tripType,
       startDate,
+      startTime: startTime || '',
       endDate: tripType === 'multi' ? endDate : startDate,
       date: formattedDate,
       durationText,
@@ -316,6 +318,61 @@ export default function TripPlannerEditorModal({ onClose, onSaveSchedule, schedu
                   )}
                 </div>
               )}
+
+              {/* 출발 시간 (선택 - 24시간제, D-Day 실시간 시간/분 카운트다운용) */}
+              <div className="apple-form-group">
+                <div className="planner-time-label-row">
+                  <label className="apple-form-label" style={{ marginBottom: 0 }}>출발 시간 (선택 · 24시간제)</label>
+                  {startTime && (
+                    <button
+                      type="button"
+                      className="planner-time-clear-btn"
+                      onClick={() => setStartTime('')}
+                    >
+                      시간 지우기
+                    </button>
+                  )}
+                </div>
+                <div className="planner-time-24h-grid">
+                  <select
+                    className="apple-input planner-time-select"
+                    value={startTime ? startTime.split(':')[0] : ''}
+                    onChange={(e) => {
+                      const h = e.target.value;
+                      if (!h) {
+                        setStartTime('');
+                      } else {
+                        const m = startTime ? (startTime.split(':')[1] || '00') : '00';
+                        setStartTime(`${h}:${m}`);
+                      }
+                    }}
+                    aria-label="출발 시 (00~23시)"
+                  >
+                    <option value="">시 선택 (안 함)</option>
+                    {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map((h) => (
+                      <option key={h} value={h}>{h}시</option>
+                    ))}
+                  </select>
+                  <select
+                    className="apple-input planner-time-select"
+                    value={startTime ? (startTime.split(':')[1] || '00') : ''}
+                    disabled={!startTime}
+                    onChange={(e) => {
+                      const h = startTime ? startTime.split(':')[0] : '00';
+                      setStartTime(`${h}:${e.target.value}`);
+                    }}
+                    aria-label="출발 분 (00~59분)"
+                  >
+                    {!startTime && <option value="">분</option>}
+                    {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map((m) => (
+                      <option key={m} value={m}>{m}분</option>
+                    ))}
+                  </select>
+                </div>
+                <span className="apple-hint-text">
+                  출발 시간을 선택하면 D-Day에 남은 시간과 분까지 실시간으로 표시됩니다.
+                </span>
+              </div>
 
               {/* 지역명 */}
               <div className="apple-form-group" style={{ marginBottom: 0 }}>
