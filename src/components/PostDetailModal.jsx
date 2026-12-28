@@ -1,10 +1,102 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, MapPin, Calendar, CalendarDays, Edit2, Trash2, Image as ImageIcon, ExternalLink } from 'lucide-react';
 import { formatImageUrl } from '../utils/imageUtils';
 import { formatDisplayDate } from '../utils/dateUtils';
 import PlaceRouteTimeline from './PlaceRouteTimeline';
 
-export default function PostDetailModal({ post, onClose, onEditPost, onDeletePost }) {
+export default function PostDetailModal({ post, focusPlaceTarget = null, onClose, onEditPost, onDeletePost }) {
+  const modalBodyRef = useRef(null);
+  const contentRef = useRef(null);
+  const placeBlockRefs = useRef({});
+  const [highlightedBlockKey, setHighlightedBlockKey] = useState(null);
+
+  // Resolve target block index once so we can also eager-load images above it
+  const matchedBlockIndex = React.useMemo(() => {
+    if (!post || !focusPlaceTarget || !Array.isArray(post.blocks)) return -1;
+    let idx = -1;
+    if (focusPlaceTarget.blockId != null) {
+      idx = post.blocks.findIndex(
+        (b) => b && b.type === 'place' && String(b.id) === String(focusPlaceTarget.blockId)
+      );
+    }
+    if (idx < 0 && focusPlaceTarget.blockIndex != null) {
+      const candidate = post.blocks[focusPlaceTarget.blockIndex];
+      if (candidate && candidate.type === 'place') {
+        idx = focusPlaceTarget.blockIndex;
+      }
+    }
+    if (idx < 0 && focusPlaceTarget.placeName) {
+      const targetName = focusPlaceTarget.placeName.trim();
+      idx = post.blocks.findIndex(
+        (b) => b && b.type === 'place' && (b.placeName || '').trim() === targetName
+      );
+    }
+    return idx;
+  }, [post, focusPlaceTarget]);
+
+  useEffect(() => {
+    if (!post || matchedBlockIndex < 0 || !Array.isArray(post.blocks)) {
+      setHighlightedBlockKey(null);
+      return;
+    }
+
+    const matchedBlock = post.blocks[matchedBlockIndex];
+    const matchKey = String(matchedBlock?.id ?? matchedBlockIndex);
+    setHighlightedBlockKey(matchKey);
+
+    let userInteracted = false;
+    const stopAutoScroll = () => {
+      userInteracted = true;
+    };
+
+    const scrollContainer = modalBodyRef.current;
+    if (scrollContainer) {
+      scrollContainer.addEventListener('wheel', stopAutoScroll, { passive: true });
+      scrollContainer.addEventListener('touchstart', stopAutoScroll, { passive: true });
+      scrollContainer.addEventListener('pointerdown', stopAutoScroll, { passive: true });
+    }
+
+    const scrollToSpot = (behavior = 'auto') => {
+      if (userInteracted) return;
+      const el = placeBlockRefs.current[matchKey];
+      if (el) {
+        el.scrollIntoView({ behavior, block: 'center' });
+      }
+    };
+
+    // Initial smooth scroll
+    const t1 = setTimeout(() => scrollToSpot('smooth'), 100);
+    // Keep target centered as uncached images & map above it finish loading
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined' && contentRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        scrollToSpot('auto');
+      });
+      resizeObserver.observe(contentRef.current);
+    }
+
+    const tStopObserver = setTimeout(() => {
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+      }
+    }, 2600);
+
+    const tClear = setTimeout(() => setHighlightedBlockKey(null), 3000);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(tStopObserver);
+      clearTimeout(tClear);
+      if (resizeObserver) resizeObserver.disconnect();
+      if (scrollContainer) {
+        scrollContainer.removeEventListener('wheel', stopAutoScroll);
+        scrollContainer.removeEventListener('touchstart', stopAutoScroll);
+        scrollContainer.removeEventListener('pointerdown', stopAutoScroll);
+      }
+    };
+  }, [post, matchedBlockIndex]);
+
   if (!post) return null;
 
   const handleDelete = () => {
@@ -52,7 +144,8 @@ export default function PostDetailModal({ post, onClose, onEditPost, onDeletePos
         </div>
 
         {/* Post Content Body */}
-        <div className="apple-modal-body">
+        <div className="apple-modal-body" ref={modalBodyRef}>
+          <div ref={contentRef}>
           <div className="apple-detail-meta-row">
             <div className="apple-meta-item">
               {isMultiDay ? <CalendarDays size={14} className="meta-icon" /> : <Calendar size={14} className="meta-icon" />}
@@ -127,8 +220,18 @@ export default function PostDetailModal({ post, onClose, onEditPost, onDeletePos
                       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeName)}`;
                     const naverMapUrl = `https://map.naver.com/v5/search/${encodeURIComponent(placeName)}`;
 
+                    const blockKey = String(block.id ?? idx);
+                    const isHighlighted = highlightedBlockKey === blockKey;
+
                     return (
-                      <div key={block.id || idx} className="apple-spot-badge-card">
+                      <div
+                        key={block.id || idx}
+                        ref={(el) => {
+                          if (el) placeBlockRefs.current[blockKey] = el;
+                          else delete placeBlockRefs.current[blockKey];
+                        }}
+                        className={`apple-spot-badge-card ${isHighlighted ? 'is-spot-highlighted' : ''}`}
+                      >
                         <div className="apple-spot-main-info">
                           <div className="apple-spot-number-badge">{placeIndex > 0 ? placeIndex : 1}</div>
                           <div>
@@ -165,7 +268,7 @@ export default function PostDetailModal({ post, onClose, onEditPost, onDeletePos
                             src={formatImageUrl(block.url)} 
                             alt={block.caption || '여행 사진'} 
                             className="apple-block-img"
-                            loading="lazy"
+                            loading={matchedBlockIndex >= 0 && idx < matchedBlockIndex ? 'eager' : 'lazy'}
                             onError={(e) => { e.target.style.display = 'none'; }}
                           />
                         ) : (
@@ -189,6 +292,7 @@ export default function PostDetailModal({ post, onClose, onEditPost, onDeletePos
               </div>
             )}
           </article>
+          </div>
         </div>
       </div>
     </div>

@@ -409,3 +409,316 @@ export function groupPostsByRegion(posts = []) {
 
   return result;
 }
+
+// ============================================================================
+// 288 Sub-region Badge System & Kakao Address/GPS Dot Projection
+// ============================================================================
+
+// Total = 288 across 16 metropolitan/provincial regions (전남+광주 통합)
+export const TOTAL_KOREA_SUB_REGIONS = 288;
+
+export const KOREA_16_REGIONS = [
+  { id: 'seoul', name: '서울', fullName: '서울특별시', emoji: '🗼', totalSub: 25 },
+  { id: 'jeonnam_gwangju', name: '전남·광주', fullName: '전남광주통합특별시', emoji: '🌅', totalSub: 27 },
+  { id: 'busan', name: '부산', fullName: '부산광역시', emoji: '🏖️', totalSub: 16 },
+  { id: 'daegu', name: '대구', fullName: '대구광역시', emoji: '🍎', totalSub: 9 },
+  { id: 'incheon', name: '인천', fullName: '인천광역시', emoji: '✈️', totalSub: 11 },
+  { id: 'daejeon', name: '대전', fullName: '대전광역시', emoji: '🔬', totalSub: 5 },
+  { id: 'ulsan', name: '울산', fullName: '울산광역시', emoji: '🐋', totalSub: 5 },
+  { id: 'sejong', name: '세종', fullName: '세종특별자치시', emoji: '🏛️', totalSub: 33 },
+  { id: 'gyeonggi', name: '경기', fullName: '경기도', emoji: '🏰', totalSub: 47 },
+  { id: 'chungbuk', name: '충북', fullName: '충청북도', emoji: '🏞️', totalSub: 14 },
+  { id: 'chungnam', name: '충남', fullName: '충청남도', emoji: '🌊', totalSub: 16 },
+  { id: 'gyeongbuk', name: '경북', fullName: '경상북도', emoji: '🏯', totalSub: 23 },
+  { id: 'gyeongnam', name: '경남', fullName: '경상남도', emoji: '⛵', totalSub: 22 },
+  { id: 'jeju', name: '제주', fullName: '제주특별자치도', emoji: '🍊', totalSub: 2 },
+  { id: 'gangwon', name: '강원', fullName: '강원특별자치도', emoji: '🌲', totalSub: 18 },
+  { id: 'jeonbuk', name: '전북', fullName: '전북특별자치도', emoji: '🏮', totalSub: 15 }
+];
+
+function normalizeTo16RegionId(rawId) {
+  if (rawId === 'jeonnam' || rawId === 'gwangju') return 'jeonnam_gwangju';
+  return rawId;
+}
+
+// Geographic lat/lng bounding boxes per 16 regions for accurate GPS -> SVG dot projection
+const REGION_GEO_BOUNDS = {
+  seoul:           { minLat: 37.42, maxLat: 37.70, minLng: 126.76, maxLng: 127.19 },
+  incheon:         { minLat: 37.34, maxLat: 37.78, minLng: 126.35, maxLng: 126.79 },
+  gyeonggi:        { minLat: 36.89, maxLat: 38.30, minLng: 126.62, maxLng: 127.86 },
+  gangwon:         { minLat: 37.03, maxLat: 38.62, minLng: 127.09, maxLng: 129.37 },
+  chungbuk:        { minLat: 36.01, maxLat: 37.26, minLng: 127.27, maxLng: 128.64 },
+  chungnam:        { minLat: 35.98, maxLat: 37.06, minLng: 126.10, maxLng: 127.39 },
+  sejong:          { minLat: 36.41, maxLat: 36.73, minLng: 127.13, maxLng: 127.41 },
+  daejeon:         { minLat: 36.18, maxLat: 36.50, minLng: 127.24, maxLng: 127.56 },
+  jeonbuk:         { minLat: 35.29, maxLat: 36.16, minLng: 126.43, maxLng: 127.91 },
+  jeonnam_gwangju: { minLat: 34.12, maxLat: 35.50, minLng: 126.05, maxLng: 127.89 },
+  gyeongbuk:       { minLat: 35.57, maxLat: 37.11, minLng: 127.79, maxLng: 129.60 },
+  daegu:           { minLat: 35.61, maxLat: 36.02, minLng: 128.35, maxLng: 128.76 },
+  ulsan:           { minLat: 35.32, maxLat: 35.73, minLng: 128.97, maxLng: 129.47 },
+  busan:           { minLat: 35.00, maxLat: 35.39, minLng: 128.78, maxLng: 129.31 },
+  gyeongnam:       { minLat: 34.72, maxLat: 35.91, minLng: 127.56, maxLng: 129.22 },
+  jeju:            { minLat: 33.19, maxLat: 33.57, minLng: 126.14, maxLng: 126.97 }
+};
+
+// Map address prefix to 16-region ID
+function detectRegionIdFromAddress(address = '') {
+  const addr = String(address || '').trim();
+  if (!addr) return null;
+  if (/^서울/.test(addr)) return 'seoul';
+  if (/^부산/.test(addr)) return 'busan';
+  if (/^인천/.test(addr)) return 'incheon';
+  if (/^대구/.test(addr)) return 'daegu';
+  if (/^대전/.test(addr)) return 'daejeon';
+  if (/^(광주|전남|전라남)/.test(addr)) return 'jeonnam_gwangju';
+  if (/^울산/.test(addr)) return 'ulsan';
+  if (/^세종/.test(addr)) return 'sejong';
+  if (/^경기/.test(addr)) return 'gyeonggi';
+  if (/^강원/.test(addr)) return 'gangwon';
+  if (/^(충북|충청북)/.test(addr)) return 'chungbuk';
+  if (/^(충남|충청남)/.test(addr)) return 'chungnam';
+  if (/^(전북|전라북)/.test(addr)) return 'jeonbuk';
+  if (/^(경북|경상북)/.test(addr)) return 'gyeongbuk';
+  if (/^(경남|경상남)/.test(addr)) return 'gyeongnam';
+  if (/^제주/.test(addr)) return 'jeju';
+  return null;
+}
+
+// Extract sub-region name (구/시/군, or 읍/면/동 for Sejong) from a Korean road/jibun address
+function extractSubRegionFromAddress(address = '', regionId = null) {
+  const fullAddr = String(address || '').trim();
+  const tokens = fullAddr.split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) return null;
+
+  const first = tokens[0];
+  const second = tokens[1];
+  const third = tokens[2] || '';
+
+  if (regionId === 'sejong') {
+    if (/(읍|면|동)$/.test(second)) return second;
+    if (third && /(읍|면|동)$/.test(third)) return third;
+    return second;
+  }
+
+  // Incheon 2026 restructuring compatibility (중구 영종/운서/을왕 -> 영종구, 나머지 중구/동구 -> 제물포구, 서구 -> 서해구/검단구)
+  if (regionId === 'incheon') {
+    if (second === '중구') {
+      if (/(영종|운서|운남|중산|을왕|덕교|남북|무의|공항)/.test(fullAddr)) return '영종구';
+      return '제물포구';
+    }
+    if (second === '동구') return '제물포구';
+    if (second === '서구') {
+      if (/(검단|원당|당하|마전|불로|대곡|금곡|왕길|오류|아라)/.test(fullAddr)) return '검단구';
+      return '서해구';
+    }
+  }
+
+  // Gwangju districts inside jeonnam_gwangju are listed as 동구, 서구, 남구, 북구, 광산구
+  if (regionId === 'jeonnam_gwangju' && /^광주/.test(first) && /(구)$/.test(second)) {
+    return second;
+  }
+
+  // Cities with administrative districts (e.g., 수원시 팔달구, 성남시 분당구, 창원시 진해구)
+  if (/(시)$/.test(second) && third && /(구)$/.test(third)) {
+    return `${second} ${third}`;
+  }
+
+  // Fallback for Hwaseong legacy addresses without gu
+  if (regionId === 'gyeonggi' && second === '화성시' && !(third && /(구)$/.test(third))) {
+    if (/동탄/.test(fullAddr)) return '화성시 동탄구';
+    if (/병점/.test(fullAddr)) return '화성시 병점구';
+    return '화성시 만세구';
+  }
+
+  if (/(구|군|시)$/.test(second)) {
+    return second;
+  }
+
+  return null;
+}
+
+/**
+ * Project a GPS (lat, lng) coordinate into our SVG coordinate space (matching koreaDotMapData)
+ */
+export function projectGpsToRegionSvg(lat, lng, regionId, regionBbox) {
+  if (lat == null || lng == null || !regionId || !regionBbox) return null;
+  const geo = REGION_GEO_BOUNDS[regionId];
+  if (!geo) return null;
+
+  const clampedLat = Math.max(geo.minLat, Math.min(geo.maxLat, Number(lat)));
+  const clampedLng = Math.max(geo.minLng, Math.min(geo.maxLng, Number(lng)));
+
+  const xRatio = (clampedLng - geo.minLng) / Math.max(0.01, geo.maxLng - geo.minLng);
+  const yRatio = 1 - (clampedLat - geo.minLat) / Math.max(0.01, geo.maxLat - geo.minLat);
+
+  const svgX = regionBbox.minX + xRatio * (regionBbox.maxX - regionBbox.minX);
+  const svgY = regionBbox.minY + yRatio * (regionBbox.maxY - regionBbox.minY);
+  return { svgX, svgY };
+}
+
+/**
+ * Analyze all posts & their Kakao place blocks to compute:
+ *  - totalVisitedSubRegions (out of 288 across 16 regions)
+ *  - per-region visited spots with exact visitDate sorted newest-first
+ */
+export function analyzeKoreaDotVisits(posts = [], regionDetailDots = {}) {
+  const byRegion = {};
+
+  for (const r of KOREA_16_REGIONS) {
+    byRegion[r.id] = {
+      region: r,
+      posts: [],
+      postIds: new Set(),
+      visitedSubs: new Set(),
+      totalSub: r.totalSub,
+      spots: [] // { id, name, address, subRegion, visitDate, lat, lng, svgX, svgY, postId, post }
+    };
+  }
+
+  const addPostToRegion = (regionId, post) => {
+    const bucket = byRegion[regionId];
+    if (!bucket) return;
+    if (!bucket.postIds.has(String(post.id))) {
+      bucket.postIds.add(String(post.id));
+      bucket.posts.push(post);
+    }
+  };
+
+  for (const post of posts) {
+    const rawPrimary = getPostRegion(post);
+    const primaryRegionId = rawPrimary ? normalizeTo16RegionId(rawPrimary.id) : null;
+    if (primaryRegionId && byRegion[primaryRegionId]) {
+      addPostToRegion(primaryRegionId, post);
+    }
+
+    const fallbackPostDate =
+      (post.startDate || '').trim() ||
+      (post.date ? String(post.date).split('~')[0].trim().replace(/\./g, '-') : '');
+
+    let currentDayDate = fallbackPostDate;
+    let foundAnyPlaceForPost = false;
+
+    // 1. Walk blocks in order so each place inherits the nearest preceding day block's date
+    if (Array.isArray(post.blocks)) {
+      post.blocks.forEach((b, bIdx) => {
+        if (!b) return;
+        if (b.type === 'day' && (b.dayDate || '').trim()) {
+          currentDayDate = b.dayDate.trim();
+          return;
+        }
+        if (b.type !== 'place') return;
+
+        const addr = (b.address || b.roadAddress || b.placeAddress || '').trim();
+        const placeName = (b.placeName || b.content || '').trim();
+        if (!placeName && !addr) return;
+
+        const rawSpotRegion =
+          detectRegionIdFromAddress(addr) ||
+          normalizeTo16RegionId(getPostRegion({ location: `${addr} ${placeName}` })?.id) ||
+          primaryRegionId;
+
+        if (!rawSpotRegion || !byRegion[rawSpotRegion]) return;
+
+        foundAnyPlaceForPost = true;
+        addPostToRegion(rawSpotRegion, post);
+
+        const subName = extractSubRegionFromAddress(addr, rawSpotRegion);
+        if (subName) {
+          byRegion[rawSpotRegion].visitedSubs.add(subName);
+        }
+
+        const lat = b.lat != null && !isNaN(Number(b.lat)) ? Number(b.lat) : null;
+        const lng = b.lng != null && !isNaN(Number(b.lng)) ? Number(b.lng) : null;
+        const regionBbox = regionDetailDots[rawSpotRegion]?.bbox;
+        const natBbox = regionDetailDots[rawSpotRegion]?.nationalBbox || regionBbox;
+
+        let svgCoords = null;
+        let natCoords = null;
+        if (lat != null && lng != null && regionBbox) {
+          svgCoords = projectGpsToRegionSvg(lat, lng, rawSpotRegion, regionBbox);
+          natCoords = natBbox ? projectGpsToRegionSvg(lat, lng, rawSpotRegion, natBbox) : svgCoords;
+        } else if (regionBbox) {
+          svgCoords = {
+            svgX: (regionBbox.minX + regionBbox.maxX) / 2,
+            svgY: (regionBbox.minY + regionBbox.maxY) / 2
+          };
+          natCoords = natBbox
+            ? { svgX: (natBbox.minX + natBbox.maxX) / 2, svgY: (natBbox.minY + natBbox.maxY) / 2 }
+            : svgCoords;
+        }
+
+        byRegion[rawSpotRegion].spots.push({
+          id: `${post.id}_${b.id || bIdx}`,
+          blockId: b.id ?? null,
+          blockIndex: bIdx,
+          name: placeName || addr,
+          address: addr,
+          subRegion: subName || '',
+          visitDate: currentDayDate || fallbackPostDate,
+          lat,
+          lng,
+          svgX: svgCoords ? svgCoords.svgX : null,
+          svgY: svgCoords ? svgCoords.svgY : null,
+          natSvgX: natCoords ? natCoords.svgX : null,
+          natSvgY: natCoords ? natCoords.svgY : null,
+          postId: post.id,
+          postTitle: post.title || '',
+          post
+        });
+      });
+    }
+
+    // 2. Fallback if post had no place blocks at all
+    if (!foundAnyPlaceForPost && primaryRegionId && byRegion[primaryRegionId]) {
+      const locText = String(post.location || '').trim();
+      const subFromLoc = extractSubRegionFromAddress(locText, primaryRegionId);
+      if (subFromLoc) {
+        byRegion[primaryRegionId].visitedSubs.add(subFromLoc);
+      } else if (locText) {
+        byRegion[primaryRegionId].visitedSubs.add(locText);
+      }
+
+      const regionBbox = regionDetailDots[primaryRegionId]?.bbox;
+      const natBbox = regionDetailDots[primaryRegionId]?.nationalBbox || regionBbox;
+      byRegion[primaryRegionId].spots.push({
+        id: `${post.id}_fallback`,
+        name: locText || post.title || byRegion[primaryRegionId].region.name,
+        address: locText,
+        subRegion: subFromLoc || '',
+        visitDate: fallbackPostDate,
+        lat: null,
+        lng: null,
+        svgX: regionBbox ? (regionBbox.minX + regionBbox.maxX) / 2 : null,
+        svgY: regionBbox ? (regionBbox.minY + regionBbox.maxY) / 2 : null,
+        natSvgX: natBbox ? (natBbox.minX + natBbox.maxX) / 2 : null,
+        natSvgY: natBbox ? (natBbox.minY + natBbox.maxY) / 2 : null,
+        postId: post.id,
+        postTitle: post.title || '',
+        post
+      });
+    }
+  }
+
+  // Finalize counts & sort spots by visitDate descending (newest first)
+  let totalVisitedSubRegions = 0;
+  for (const r of KOREA_16_REGIONS) {
+    const entry = byRegion[r.id];
+    entry.count = entry.posts.length;
+    entry.visitedSubList = Array.from(entry.visitedSubs);
+    entry.visitedSubCount = Math.min(entry.totalSub, entry.visitedSubList.length);
+    totalVisitedSubRegions += entry.visitedSubCount;
+
+    entry.spots.sort((a, b) => {
+      const da = (a.visitDate || '').trim();
+      const db = (b.visitDate || '').trim();
+      if (db !== da) return db.localeCompare(da);
+      return String(b.id).localeCompare(String(a.id));
+    });
+  }
+
+  return {
+    totalVisitedSubRegions: Math.min(TOTAL_KOREA_SUB_REGIONS, totalVisitedSubRegions),
+    totalSubRegions: TOTAL_KOREA_SUB_REGIONS,
+    byRegion
+  };
+}

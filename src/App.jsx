@@ -71,8 +71,14 @@ export default function App() {
 
   // Modals state
   const [selectedPost, setSelectedPost] = useState(null);
+  const [focusPlaceTarget, setFocusPlaceTarget] = useState(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [postToEdit, setPostToEdit] = useState(null);
+
+  const handleSelectPost = (post, focusTarget = null) => {
+    setSelectedPost(post);
+    setFocusPlaceTarget(focusTarget);
+  };
 
   // Fetch posts from Supabase on mount if configured
   useEffect(() => {
@@ -317,7 +323,7 @@ export default function App() {
         ) : viewMode === 'map' ? (
           <KoreaMapCollection 
             posts={filteredPosts}
-            onSelectPost={setSelectedPost}
+            onSelectPost={handleSelectPost}
             onOpenCreate={handleOpenCreate}
             onResetView={() => setViewMode('posts')}
           />
@@ -325,7 +331,7 @@ export default function App() {
           <PhotosGallery 
             posts={filteredPosts}
             searchQuery={searchQuery}
-            onSelectPost={setSelectedPost}
+            onSelectPost={(post) => handleSelectPost(post, null)}
             onResetView={() => setViewMode('posts')}
           />
         ) : filteredPosts.length > 0 ? (
@@ -334,7 +340,7 @@ export default function App() {
               <PostCard
                 key={post.id}
                 post={post}
-                onSelectPost={setSelectedPost}
+                onSelectPost={(p) => handleSelectPost(p, null)}
               />
             ))}
           </div>
@@ -355,7 +361,11 @@ export default function App() {
       {selectedPost && (
         <PostDetailModal
           post={selectedPost}
-          onClose={() => setSelectedPost(null)}
+          focusPlaceTarget={focusPlaceTarget}
+          onClose={() => {
+            setSelectedPost(null);
+            setFocusPlaceTarget(null);
+          }}
           onEditPost={handleOpenEdit}
           onDeletePost={handleDeletePost}
         />
