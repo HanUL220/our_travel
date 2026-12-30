@@ -24,6 +24,7 @@ import PhotosGallery from './components/PhotosGallery';
 import KoreaMapCollection from './components/KoreaMapCollection';
 import PromiseCalendar from './components/PromiseCalendar';
 import TripPlannerView from './components/TripPlannerView';
+import DDayVideoModal from './components/DDayVideoModal';
 
 export default function App() {
   // Posts state with LocalStorage persistence & Supabase fallback
@@ -74,6 +75,7 @@ export default function App() {
   const [focusPlaceTarget, setFocusPlaceTarget] = useState(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [postToEdit, setPostToEdit] = useState(null);
+  const [isDDayModalOpen, setIsDDayModalOpen] = useState(false);
 
   const handleSelectPost = (post, focusTarget = null) => {
     setSelectedPost(post);
@@ -271,6 +273,7 @@ export default function App() {
         theme={theme}
         toggleTheme={toggleTheme}
         onOpenNewPost={handleOpenCreate}
+        onOpenDDayModal={() => setIsDDayModalOpen(true)}
         startDate="2026-06-20"
       />
 
@@ -380,6 +383,14 @@ export default function App() {
             setPostToEdit(null);
           }}
           onSavePost={handleSavePost}
+        />
+      )}
+
+      {/* D-Day Vertical Video Modal */}
+      {isDDayModalOpen && (
+        <DDayVideoModal
+          startDate="2026-06-20"
+          onClose={() => setIsDDayModalOpen(false)}
         />
       )}
 

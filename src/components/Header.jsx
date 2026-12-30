@@ -1,7 +1,7 @@
 import React from 'react';
 import { Heart, Sun, Moon, Plus } from 'lucide-react';
 
-export default function Header({ theme, toggleTheme, onOpenNewPost, startDate = "2026-06-20" }) {
+export default function Header({ theme, toggleTheme, onOpenNewPost, onOpenDDayModal, startDate = "2026-06-20" }) {
   // Calculate D-day accurately (Day 1 starts on startDate 2026-06-20)
   const calculateDDay = (dateStr) => {
     const start = new Date(dateStr + "T00:00:00");
@@ -32,13 +32,18 @@ export default function Header({ theme, toggleTheme, onOpenNewPost, startDate = 
         </a>
 
         <div className="header-actions">
-          <div className="dday-badge" title={`우리가 시작한 날: ${startDate}`}>
+          <button
+            type="button"
+            className="dday-badge is-clickable"
+            onClick={onOpenDDayModal}
+            title={`우리가 시작한 날: ${startDate} (눌러서 영상 보기)`}
+          >
             <span className="dday-dot" />
             <span className="dday-text">
               <span className="dday-label-desktop">함께한 지 </span>
               <strong>{dDayText}</strong>
             </span>
-          </div>
+          </button>
 
           <button 
             className="btn-icon" 

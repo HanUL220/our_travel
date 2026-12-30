@@ -420,3 +420,58 @@ export async function deleteScheduleFromSupabase(scheduleId) {
     throw err;
   }
 }
+
+// ============================================================================
+// D-Day Videos (dday-videos Storage bucket)
+// ============================================================================
+
+const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v|ogg)$/i;
+
+/**
+ * Fetch all video files stored in the Supabase Storage 'dday-videos' bucket
+ * @returns {Promise<Array<{ id: string, name: string, url: string, downloadUrl: string, createdAt?: string }>>}
+ */
+export async function fetchDDayVideosFromSupabase() {
+  if (!isSupabaseConfigured || !supabase) return [];
+
+  try {
+    const { data, error } = await supabase.storage
+      .from('dday-videos')
+      .list('', {
+        limit: 50,
+        sortBy: { column: 'created_at', order: 'asc' }
+      });
+
+    if (error) {
+      console.warn('Supabase dday-videos list warning:', error.message);
+      return [];
+    }
+
+    if (!Array.isArray(data)) return [];
+
+    return data
+      .filter((item) => {
+        if (!item || !item.name || item.name.startsWith('.')) return false;
+        const mime = item.metadata?.mimetype || '';
+        return mime.startsWith('video/') || VIDEO_EXT_RE.test(item.name);
+      })
+      .map((item) => {
+        const { data: pub } = supabase.storage
+          .from('dday-videos')
+          .getPublicUrl(item.name);
+        const url = pub?.publicUrl || '';
+        const separator = url.includes('?') ? '&' : '?';
+        return {
+          id: item.id || item.name,
+          name: item.name,
+          url,
+          downloadUrl: url ? `${url}${separator}download=${encodeURIComponent(item.name)}` : '',
+          createdAt: item.created_at || ''
+        };
+      })
+      .filter((v) => Boolean(v.url));
+  } catch (err) {
+    console.error('Failed to fetch dday-videos from Supabase:', err);
+    return [];
+  }
+}
